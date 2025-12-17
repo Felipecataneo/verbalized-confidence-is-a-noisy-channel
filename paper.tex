@@ -1,0 +1,189 @@
+\documentclass[11pt, a4paper]{article}
+
+% =============================================================================
+% PACKAGES
+% =============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{cite}
+\usepackage{authblk}
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=red}
+
+\title{\textbf{Verbalized Confidence is a Noisy Channel: Internal States Provide More Reliable Uncertainty Estimates Than Self-Report in LLMs}}
+
+\author{Ablation Study Report}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+% =============================================================================
+% ABSTRACT
+% =============================================================================
+\begin{abstract}
+Large Language Models (LLMs) express uncertainty through implicit token probabilities (logits) and explicit verbalized statements. We investigate the reliability of these signals across 6,400 mathematical reasoning inferences using Llama-3.2-3B and Mistral-7B. Using a strict Two-Pass Protocol, we report three findings. (1) \textbf{Lack of Statistical Association:} We find effectively zero correlation (Pearson $r \approx -0.01$, Spearman $\rho \approx 0.00$) between verbalized confidence and internal logit confidence in Llama-3.2. This absence of linear and monotonic relationships suggests that verbal estimates are not simple transformations of internal states. (2) \textbf{ECE Advantage:} Logit-based confidence is consistently better calibrated (ECE $\approx$ 0.16) than verbalized confidence (ECE $\approx$ 0.26). (3) \textbf{Architecture Dependence:} While Llama-3.2 provides a noisy but usable verbal signal, Mistral-7B suffers from "Mode Collapse," outputting identical confidence values regardless of accuracy. We conclude that safety systems should prioritize internal states (logits), as verbal self-reports are structurally noisier and prone to catastrophic failure.
+\end{abstract}
+
+% =============================================================================
+% 1. INTRODUCTION
+% =============================================================================
+\section{Introduction}
+As LLMs are deployed in high-stakes domains, accurate uncertainty quantification is critical. A common user-facing approach is to ask the model to rate its own confidence. This relies on the assumption of \textit{introspection}: that the model's generated text accurately reflects its internal probability distribution.
+
+We test this assumption by comparing "Social Confidence" (verbal output) against "Internal Confidence" (logit geometric mean) on the GSM8K dataset. Our results show that verbalization acts as a "noisy channel": it correlates weakly with accuracy and shows no significant statistical relationship with the model's own internal probabilities.
+
+% =============================================================================
+% 2. RELATED WORK
+% =============================================================================
+\section{Related Work}
+\textbf{Calibration in Neural Networks:} Guo et al. (2017) \cite{guo2017calibration} demonstrated that modern neural networks are often uncalibrated. This extends to LLMs, where Reinforcement Learning from Human Feedback (RLHF) has been shown to exacerbate overconfidence (Kadavath et al., 2022 \cite{kadavath2022language}).
+
+\textbf{Verbalized Uncertainty:} Lin et al. (2022) \cite{lin2022teaching} and Tian et al. (2023) \cite{tian2023just} have explored methods to elicit confidence verbally. However, Xiong et al. (2023) \cite{xiong2023can} suggest that LLMs struggle to express uncertainty about their own hallucinations. Our work adds to this by directly correlating verbal outputs with token-level logits in a controlled two-pass setting, isolating the generation process.
+
+% =============================================================================
+% 3. METHODOLOGY
+% =============================================================================
+\section{Methodology}
+\subsection{Two-Pass Protocol}
+To avoid confounding variables (where generating confidence alters the reasoning path), we use a \textbf{Two-Pass Protocol}:
+\begin{itemize}
+    \item \textbf{Pass 1 (Internal):} Solve problem. Extract answer tokens. Calculate the \textbf{Geometric Mean} of probabilities to normalize for sequence length.
+    \item \textbf{Pass 2 (Social):} Solve problem. Verbalize confidence using four prompt variants (Standard, Categorical, Probability, Honest Few-Shot).
+\end{itemize}
+
+\subsection{Metrics}
+We measure \textbf{Pearson ($r$)} for linear correlation and \textbf{Spearman ($\rho$)} for monotonic rank correlation. Calibration is evaluated via \textbf{Expected Calibration Error (ECE)} and Reliability Diagrams with 95\% confidence intervals (Beta distribution).
+
+% =============================================================================
+% 4. RESULTS (LLAMA-3.2)
+% =============================================================================
+\section{Results: Llama-3.2-3B}
+
+\subsection{Absence of Relationship}
+We find no evidence that the model consults its internal probabilities when verbalizing confidence.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{paper_figures/fig1_correlation_scatter.pdf}
+    \caption{\textbf{Decoupled Signals.} Scatter plots show negligible correlation (Pearson $r \approx 0$, Spearman $\rho \approx 0$). The flat distribution indicates that verbal confidence is not a monotonic transformation of internal logits.}
+    \label{fig:scatter}
+\end{figure}
+
+The lack of Spearman correlation ($\rho \approx 0.00$) is particularly telling, as it rules out non-linear monotonic relationships (e.g., if verbal confidence were a sigmoid function of logits).
+
+\paragraph{Robustness Analysis.} We performed outlier analysis (|z| > 3, removing 5.9\% of samples) to ensure results were not driven by extreme values. Correlations remained negligible in the cleaned dataset (Pearson $r = -0.02$, Spearman $\rho \approx 0.00$), confirming that the lack of association is a systemic property of the model, not an artifact of outliers. Outlier analysis reveals that 82\% of extreme discrepancies arise from the model verbalizing extreme certainty (0\% or 100\%) while internal logits remain moderate.
+
+\paragraph{Prompt Variant Analysis.} Among the four elicitation strategies, the \textbf{Honest Few-Shot} variant showed the highest Spearman correlation ($\rho = +0.07$, $p = 0.058$). While this result is marginally non-significant, it suggests that providing calibrated examples may slightly improve the ordinal ranking of verbal estimates, though the signal remains weak compared to internal logits.
+
+\subsection{Calibration Superiority of Logits}
+Internal logits provide a more reliable signal. Figure \ref{fig:calib} shows that verbal confidence (blue) plateaus at high levels, failing to discriminate between 80\% and 100\% certainty.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{paper_figures/fig2_calibration_errorbars.pdf}
+    \caption{\textbf{Reliability Diagram (with 95\% CI).} Logit confidence (orange) tracks the diagonal more closely (ECE $\approx$ 0.16). Verbal confidence (blue) is significantly miscalibrated (ECE $\approx$ 0.26).}
+    \label{fig:calib}
+\end{figure}
+
+The Expected Calibration Error (ECE) for logits is \textbf{0.16}, compared to \textbf{0.26} for verbalization. The error bars reveal that at high verbal confidence (>0.9), accuracy does not significantly increase, indicating "hallucinated certainty".
+
+\subsection{Systematic Overconfidence}
+Both signals exhibit overconfidence (distributions shifted to the right of true accuracy), but verbalization introduces a distinct shape of distortion.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{paper_figures/fig3_distributions.pdf}
+    \caption{\textbf{Confidence Distributions.} Both metrics over-estimate accuracy (Mean > True Accuracy), but logits (orange) provide a smoother distribution compared to the semantic clustering of verbal outputs (blue).}
+    \label{fig:dist}
+\end{figure}
+
+% =============================================================================
+% 5. FAILURE CASE STUDY
+% =============================================================================
+\section{Case Study: Mode Collapse in Mistral-7B}
+Mistral-7B-Instruct-v0.3 demonstrated a failure mode we term "Verbal Mode Collapse". Across nearly all samples, the model generated maximum confidence values regardless of accuracy.
+\begin{itemize}
+    \item \textbf{Variance:} $\approx 0$.
+    \item \textbf{Result:} Statistical analyses ($r$, $\rho$) are undefined due to zero standard deviation.
+\end{itemize}
+This suggests that certain fine-tuning procedures may over-optimize for assertiveness, destroying the model's ability to utilize the verbal channel for uncertainty.
+
+% =============================================================================
+% 6. DISCUSSION
+% =============================================================================
+\section{Discussion}
+
+\subsection{Introspection vs. Reporting}
+A critical distinction must be made between a model's \textit{ability} to access internal states and its \textit{propensity} to report them. Our results showing near-zero correlation ($r \approx 0$) confirm that, under standard prompting conditions, Llama-3.2 does not utilize its internal token probabilities to generate verbal confidence. 
+
+However, this does not necessarily imply the model lacks introspective capabilities entirely ("blindness"). It is possible that the model possesses a latent representation of uncertainty but fails to map it to the requested verbal output format due to training biases favoring assertive language ("illiteracy"). While we did not conduct "read-out" experiments (explicitly feeding logits back into the context), the practical implication for safety remains unchanged: in default deployment scenarios, the model's verbal outputs are operationally decoupled from its internal uncertainty.
+
+\subsection{Why Logits are Superior}
+The superior calibration of logits (ECE 0.16 vs 0.26) stems from their mechanical coupling to the prediction process. High token probabilities are a prerequisite for the model to commit to a specific output path. In contrast, verbal confidence is generated \textit{post-hoc} or in parallel, conditioned on semantic features of the prompt rather than the probability mass of the reasoning chain.
+
+% =============================================================================
+% 7. LIMITATIONS
+% =============================================================================
+\section{Limitations}
+\begin{enumerate}
+    \item \textbf{Metric Scope:} We use the geometric mean of answer tokens. While standard, other aggregation methods (e.g., minimum probability, full sequence perplexity) might yield different results.
+    \item \textbf{Prompting Strategies:} We used standard step-by-step reasoning but did not test prompts explicitly designed to verbalize intermediate uncertainty (e.g., 'How confident are you after each step?').
+    \item \textbf{Domain Specificity:} Results are limited to mathematical reasoning (GSM8K). Open-ended creative tasks may exhibit different calibration patterns.
+\end{enumerate}
+
+% =============================================================================
+% 8. CONCLUSION
+% =============================================================================
+\section{Conclusion}
+Verbalized confidence in LLMs is a "noisy channel" that is statistically decoupled from internal probabilities ($r \approx 0, \rho \approx 0$). While it maintains a weak monotonic relationship with accuracy in some models, it is consistently less calibrated than internal logits and prone to mode collapse in others. Safety systems should rely on white-box access to logits rather than black-box self-reports.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1.0\textwidth]{paper_figures/fig4_summary_table.pdf}
+    \caption{\textbf{Full Experimental Summary (Llama-3.2).} Logits consistently outperform verbalization in ECE across all prompting variants.}
+    \label{fig:summary}
+\end{figure}
+
+% =============================================================================
+% BIBLIOGRAPHY
+% =============================================================================
+\begin{thebibliography}{9}
+
+\bibitem{guo2017calibration}
+Guo, C., Pleiss, G., Sun, Y., \& Weinberger, K. Q. (2017). 
+\textit{On calibration of modern neural networks}. 
+International Conference on Machine Learning (ICML).
+
+\bibitem{kadavath2022language}
+Kadavath, S., et al. (2022). 
+\textit{Language models (mostly) know what they know}. 
+arXiv preprint arXiv:2207.05221.
+
+\bibitem{lin2022teaching}
+Lin, S., Hilton, J., \& Evans, O. (2022). 
+\textit{Teaching models to express their uncertainty in words}. 
+arXiv preprint arXiv:2205.14334.
+
+\bibitem{tian2023just}
+Tian, K., Mitchell, E., et al. (2023). 
+\textit{Just ask for calibration: Strategies for eliciting calibrated confidence scores}. 
+arXiv preprint arXiv:2305.14975.
+
+\bibitem{xiong2023can}
+Xiong, M., et al. (2023). 
+\textit{Can LLMs express their uncertainty? An empirical evaluation of confidence elicitation in LLMs}. 
+arXiv preprint arXiv:2306.13063.
+
+\end{thebibliography}
+
+\end{document}
